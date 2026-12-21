@@ -1,27 +1,17 @@
 @echo off
-setlocal EnableDelayedExpansion
+setlocal
 
 set "HERE=%~dp0..\.."
 for %%I in ("%HERE%") do set "HERE=%%~fI"
 
-where node >nul 2>&1
+where cargo >nul 2>&1
 if errorlevel 1 (
-  echo node is required but missing 1>&2
-  exit /b 1
-)
-where npm >nul 2>&1
-if errorlevel 1 (
-  echo npm is required but missing 1>&2
+  echo Rust/cargo is required but missing 1>&2
   exit /b 1
 )
 
-pushd "%HERE%"
-call npm install
-if errorlevel 1 (
-  popd
-  exit /b 1
-)
-popd
+cargo fetch --manifest-path "%HERE%\Cargo.toml"
+if errorlevel 1 exit /b 1
 
-echo Dependencies installed in %HERE%\node_modules
+echo Dependencies fetched for %HERE%\Cargo.toml
 exit /b 0

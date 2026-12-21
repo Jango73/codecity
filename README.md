@@ -2,84 +2,97 @@
 
 ![CodeCity](media/codecity.jpg)
 
-CodeCity renders any codebase as an isometric 3D city on a plain canvas: every folder nests as a city block, every file stands as one square cuboid, and only the cuboid height carries the line count.
+CodeCity is a native desktop app that renders any codebase as an isometric city: every folder nests as a city block, every file stands as one square cuboid, and height carries the line count. It is written in Rust with egui/eframe: no server, no browser bundle, no Node toolchain.
 
-## Usage
+## Build and run
+
+With a stable Rust toolchain installed:
 
 ```sh
-npm install
-npm run typecheck
-npm test
-node tools/build-city.mjs [directory] [grid|spiral|manhattan|compact|treemap] [ignore,comma,list]
+cargo run --release -- [--path <directory>] [--layout grid|spiral|manhattan|compact|treemap]
+cargo test
 ```
 
-Install dependencies only (Linux/macOS):
+Tests also run with `./scripts/linux/test.sh` (or `cargo test` when cargo is on `PATH`).
+
+Dedicated build scripts fetch dependencies and produce `target/release/codecity` (or `codecity.exe` on Windows):
+
+Linux/macOS:
 ```sh
-./scripts/linux/install.sh
+./scripts/linux/build.sh
 ```
-Install dependencies only (Windows):
+
+Windows:
 ```bat
-scripts\windows\install.bat
+scripts\windows\build.bat
 ```
 
-Or the idempotent shortcut (installs when missing, builds, opens in the browser):
+The run shortcuts only execute the already-built release binary and forward every argument to it:
 
-on Linux/macOS:
+Linux/macOS:
 ```sh
-./scripts/linux/run.sh --path <directory> --layout compact [--no-open]
+./scripts/linux/run.sh --path <directory> --layout compact
 ```
-on Windows:
+
+Windows:
 ```bat
-scripts\windows\run.bat --path <directory> --layout compact [--no-open]
+scripts\windows\run.bat --path <directory> --layout compact
 ```
 
-## Manual
+`install.sh` and `install.bat` only fetch Cargo dependencies without building.
 
-### Build options
+## Opening repositories
+
+With no `--path`, the most recently opened repository that still exists is reopened at startup, falling back to the current directory. The `Open` button at the top left uses the native folder picker, and the `Recent` menu reopens any of the last ten repositories. Opening a folder from the CLI or the UI moves it to the front of that list.
+
+The history is stored as plain JSON:
+
+- Windows: `%APPDATA%\CodeCity\recent.json`
+- macOS: `~/Library/Application Support/CodeCity/recent.json`
+- Linux: `$XDG_CONFIG_HOME/codecity/recent.json` or `~/.config/codecity/recent.json`
 
 The visualizer ignores `package.json` and `package-lock.json` by default.
-Pass an empty third argument to keep every file.
 
-Layout dispositions (second argument):
+## Viewer controls
+
+- Left drag, Shift+drag, or arrow keys / WASD pan the city.
+- Right drag or middle drag orbits the camera.
+- Wheel zooms toward the cursor; `+` / `=` and `-` zoom toward the center.
+- Hover highlights a cuboid and shows its path, line count and kind.
+- Clicking a cuboid opens the file preview drawer; its top-right `close ×` closes it.
+
+Folder names fade in with zoom; file names appear deeper in. A ground plane under the districts frames the whole city, and the `3D` button switches between orthographic and perspective projection. Only changed views repaint: camera moves, hover changes, layout/night/3D switches, window resizes and drawer changes recompute the scene; idle frames replay cached shapes.
+
+## Layout dispositions
 
 - `grid` / `spiral` / `manhattan` — classic grid-family layouts.
-- `compact` — queues children biggest-first in centered shelf rows with no
-  column stretching, for dense blocks where grid alignment wastes space.
-- `treemap` — tiles every directory by line count; both area and raw height
-  encode size.
+- `compact` — queues children biggest-first in centered shelf rows with no column stretching.
+- `treemap` — tiles every directory by line count; both area and raw height encode size.
 
-### Viewer controls
+The bottom-right buttons switch layout, toggle night mode and toggle 3D perspective.
 
-- Drag to rotate, wheel to zoom, shift-drag to pan, hover to read paths.
-- Folder names fade in with zoom; file names appear deeper in.
+## Visual encoding
 
-### Visual encoding
-
-- Plates keep their district colors and darken one step per nesting level,
-  so depth reads off the ground.
-- Buildings read their file kind instead:
+- Plates keep their district colors and darken one step per nesting level.
+- Buildings read their file kind:
   - code — light gray
   - shell — terminal green
   - config — steel blue
   - plain text — warm paper
   - binaries — dark slate
 - Code and shell earn lit windows when zoomed in.
+- Night mode darkens the whole scene to one third of its brightness while windows keep full glow.
 
-### Night mode
+## File preview
 
-A `night` button in the top bar (or `?night=1`) darkens the whole scene to
-one third of its brightness while windows keep full glow.
+The right drawer shows the clicked file with scrollable plain text, capped at 400 lines / 32k chars. Binaries and empty files show a no-preview note.
 
-### File preview
+## Layout of the source
 
-Clicking a building opens a right-side viewer drawer with its scrollable file
-content (capped at 400 lines / 32k chars). Binaries and empty files show a
-no-preview note. The drawer syntax-colors 21 languages through a bundled
-highlighter (`src/` stays dependency-free via injected hooks) and falls back
-to plain text otherwise.
-
-## Layout
-
-- `src/` holds the whole module with no outside dependency: types, folder-tree builder, grid layout, dynamic camera with projection, zoom-driven labels, and the canvas renderer. Files past three times the mean height widen their square footprint instead of rising.
-- `test/` runs the geometry proof (counts, overlap, extent, determinism, rotation, labels) on a synthetic tree.
-- `tools/` builds a self-contained `<project>-city.html` visualizer from any directory on disk into `output/`.
+- `src/model.rs` — samples, camera, projection primitives and shared types.
+- `src/scan.rs` — git-aware directory scan and text probing.
+- `src/tree.rs`, `src/layout.rs`, `src/treemap.rs` — deterministic folder tree and layouts.
+- `src/colors.rs`, `src/kind.rs`, `src/sizing.rs` — visual encoding.
+- `src/projection.rs`, `src/labels.rs` — camera math and zoom-driven labels.
+- `src/render.rs` — egui shape cache, painter ordering, facades and tooltip.
+- `src/app.rs`, `src/main.rs` — native UI, input and CLI entry point.

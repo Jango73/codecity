@@ -1,12 +1,15 @@
 #!/bin/sh
-# CodeCity dependency installer (Linux/macOS).
-# Installs the project's npm dependencies into node_modules.
 set -eu
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 
-command -v node >/dev/null 2>&1 || { echo "node is required but missing" >&2; exit 1; }
-command -v npm >/dev/null 2>&1 || { echo "npm is required but missing" >&2; exit 1; }
+if [ -f "$HOME/.cargo/env" ]; then
+    . "$HOME/.cargo/env"
+fi
 
-cd "$HERE"
-npm install
-echo "Dependencies installed in $HERE/node_modules"
+if ! command -v cargo >/dev/null 2>&1; then
+    echo "Rust/cargo is required but missing" >&2
+    exit 1
+fi
+
+cargo fetch --manifest-path "$HERE/Cargo.toml"
+echo "Dependencies fetched for $HERE/Cargo.toml"

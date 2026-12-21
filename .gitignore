@@ -1,5 +1,3 @@
-node_modules/
-test/.tmp/
-output/*-city.html
-output/city-data.mjs
-*.cjs
+/target/
+codecity-config/
+*.rs.bk
