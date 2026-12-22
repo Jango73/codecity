@@ -1,3 +1,4 @@
 /target/
 codecity-config/
 *.rs.bk
+dist/

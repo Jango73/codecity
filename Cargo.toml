@@ -1,6 +1,6 @@
 [package]
 name = "codecity"
-version = "0.2.0"
+version = "1.0.0"
 edition = "2024"
 description = "Standalone isometric code-city visualization, native desktop app"
 license = "MIT"

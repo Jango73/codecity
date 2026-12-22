@@ -27,6 +27,18 @@ Windows:
 scripts\windows\build.bat
 ```
 
+Package scripts build the release binary and create an archive in `dist/` (binary + README + LICENSE):
+
+Linux/macOS:
+```sh
+./scripts/linux/package.sh
+```
+
+Windows:
+```bat
+scripts\windows\package.bat
+```
+
 The run shortcuts only execute the already-built release binary and forward every argument to it:
 
 Linux/macOS:
