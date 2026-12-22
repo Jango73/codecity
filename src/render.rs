@@ -5,6 +5,7 @@
 use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, Shape, Stroke, Ui, Vec2, pos2};
 
 use crate::colors::shade_hex_color_from_rgb;
+use crate::facade;
 use crate::i18n;
 use crate::labels::visible_labels;
 use crate::layout::PLATE_HEIGHT;
@@ -28,11 +29,7 @@ const TOOLTIP_OFFSET_Y: f32 = 14.0;
 const FACADE_MIN_ZOOM: f64 = 5.0;
 const FACADE_MIN_SCREEN_HEIGHT: f64 = 120.0;
 const FACADE_MAX_COUNT: usize = 100;
-const FACADE_LINES_PER_ROW: usize = 2;
-const FACADE_MAX_ROWS: usize = 80;
-const FACADE_WINDOW_COLUMNS: usize = 4;
-const FACADE_WINDOW_SIZE_FRACTION: f64 = 0.5;
-const FACADE_WINDOW_LIT_FRACTION: f64 = 0.55;
+const FACADE_WINDOW_ALPHA: u8 = 82;
 const NIGHT_SHADE_FACTOR: f64 = 1.0 / 3.0;
 const GROUND_BASE_Y: f64 = -0.12;
 const GROUND_ROOF: Rgb = Rgb {
@@ -58,15 +55,14 @@ pub struct HoverTarget {
 }
 
 struct DrawFace {
-    corners: Vec<Pos2>,
+    corners: [Pos2; 4],
     fill: Rgb,
-    wall: bool,
+    wall: Option<facade::Wall>,
 }
 
 struct DrawnItem {
     id: String,
     kind: Option<FileKind>,
-    lines: usize,
     top: Pos2,
     faces: Vec<DrawFace>,
     sort_depth: f64,
@@ -197,12 +193,12 @@ fn project_faces(
                     face_z: f64,
                     fill: Rgb,
                     corners: [Pos2; 4],
-                    is_wall: bool| {
+                    wall: Option<facade::Wall>| {
         if face_visible(nx, ny, nz, face_x, face_y, face_z, camera) && polygon_is_solid(&corners) {
             faces.push(DrawFace {
-                corners: corners.to_vec(),
+                corners,
                 fill,
-                wall: is_wall,
+                wall,
             });
         }
     };
@@ -220,7 +216,7 @@ fn project_faces(
             corner(x1, y1, z1),
             corner(x0, y1, z1),
         ],
-        false,
+        None,
     );
     push(
         0.0,
@@ -236,7 +232,13 @@ fn project_faces(
             corner(x1, y1, z1),
             corner(x0, y1, z1),
         ],
-        true,
+        Some(facade::Wall {
+            face_index: 1,
+            origin: (x0, y0, z1),
+            along: (1.0, 0.0, 0.0),
+            span: 2.0 * half_width,
+            height,
+        }),
     );
     push(
         1.0,
@@ -252,7 +254,13 @@ fn project_faces(
             corner(x1, y1, z1),
             corner(x1, y1, z0),
         ],
-        true,
+        Some(facade::Wall {
+            face_index: 2,
+            origin: (x1, y0, z0),
+            along: (0.0, 0.0, 1.0),
+            span: 2.0 * half_depth,
+            height,
+        }),
     );
     push(
         0.0,
@@ -268,7 +276,13 @@ fn project_faces(
             corner(x0, y1, z0),
             corner(x1, y1, z0),
         ],
-        true,
+        Some(facade::Wall {
+            face_index: 3,
+            origin: (x1, y0, z0),
+            along: (-1.0, 0.0, 0.0),
+            span: 2.0 * half_width,
+            height,
+        }),
     );
     push(
         -1.0,
@@ -284,7 +298,13 @@ fn project_faces(
             corner(x0, y1, z0),
             corner(x0, y1, z1),
         ],
-        true,
+        Some(facade::Wall {
+            face_index: 4,
+            origin: (x0, y0, z1),
+            along: (0.0, 0.0, -1.0),
+            span: 2.0 * half_depth,
+            height,
+        }),
     );
     push(
         0.0,
@@ -300,7 +320,7 @@ fn project_faces(
             corner(x1, y0, z1),
             corner(x0, y0, z1),
         ],
-        false,
+        None,
     );
     faces
 }
@@ -312,65 +332,30 @@ fn draw_faces(scene: &mut Scene<'_>, faces: &[DrawFace], outline: bool, night: b
         Stroke::NONE
     };
     for face in faces {
-        scene.polygon(face.corners.clone(), color(face.fill, night), stroke);
+        scene.polygon(face.corners.to_vec(), color(face.fill, night), stroke);
     }
 }
 
-fn hash_facade_fraction(id: &str, index: usize) -> f64 {
-    let mut hash: u32 = 2_166_136_261;
-    for byte in id.bytes() {
-        hash ^= u32::from(byte);
-        hash = hash.wrapping_mul(16_777_619);
-    }
-    hash ^= (index as u32 + 1).wrapping_mul(2_654_435_761);
-    hash = hash.wrapping_mul(16_777_619);
-    f64::from(hash % 1000) / 1000.0
-}
-
-fn draw_facade_stripes(scene: &mut Scene<'_>, faces: &[DrawFace], id: &str, lines: usize) {
-    let row_count = FACADE_MAX_ROWS.min(lines.div_ceil(FACADE_LINES_PER_ROW));
-    if row_count == 0 {
-        return;
-    }
-    let margin = (1.0 - FACADE_WINDOW_SIZE_FRACTION) / 2.0;
-    for face in faces.iter().filter(|face| face.wall) {
-        let bottom_left = face.corners[0];
-        let bottom_right = face.corners[1];
-        let top_right = face.corners[2];
-        let top_left = face.corners[3];
-        let point_at = |t: f64, v: f64| {
-            let left_x = bottom_left.x + (top_left.x - bottom_left.x) * v as f32;
-            let left_y = bottom_left.y + (top_left.y - bottom_left.y) * v as f32;
-            let right_x = bottom_right.x + (top_right.x - bottom_right.x) * v as f32;
-            let right_y = bottom_right.y + (top_right.y - bottom_right.y) * v as f32;
-            pos2(
-                left_x + (right_x - left_x) * t as f32,
-                left_y + (right_y - left_y) * t as f32,
-            )
+fn draw_facade_windows(
+    scene: &mut Scene<'_>,
+    faces: &[DrawFace],
+    id: &str,
+    camera: &Camera,
+    viewport: Viewport,
+    scale: f64,
+    origin: Pos2,
+) {
+    let fill = Color32::from_white_alpha(FACADE_WINDOW_ALPHA);
+    for face in faces {
+        let Some(wall) = face.wall else {
+            continue;
         };
-        for row in 0..row_count {
-            let cell_low = row as f64 / row_count as f64;
-            let cell_high = (row + 1) as f64 / row_count as f64;
-            let low = cell_low + (cell_high - cell_low) * margin;
-            let high = cell_high - (cell_high - cell_low) * margin;
-            for column in 0..FACADE_WINDOW_COLUMNS {
-                if hash_facade_fraction(id, row * FACADE_WINDOW_COLUMNS + column)
-                    >= FACADE_WINDOW_LIT_FRACTION
-                {
-                    continue;
-                }
-                let cell_left = column as f64 / FACADE_WINDOW_COLUMNS as f64;
-                let cell_right = (column + 1) as f64 / FACADE_WINDOW_COLUMNS as f64;
-                let left = cell_left + (cell_right - cell_left) * margin;
-                let right = cell_right - (cell_right - cell_left) * margin;
-                let quad = vec![
-                    point_at(left, low),
-                    point_at(right, low),
-                    point_at(right, high),
-                    point_at(left, high),
-                ];
-                scene.polygon(quad, Color32::from_white_alpha(82), Stroke::NONE);
-            }
+        for quad in facade::lit_windows(&wall, id, camera, viewport, scale) {
+            scene.polygon(
+                quad.map(|point| point + origin.to_vec2()).to_vec(),
+                fill,
+                Stroke::NONE,
+            );
         }
     }
 }
@@ -490,7 +475,6 @@ pub fn draw_city(
         plate_items.push(DrawnItem {
             id: plate.id.clone(),
             kind: None,
-            lines: 0,
             top,
             faces,
             sort_depth: plate.rect.width * plate.rect.depth,
@@ -534,7 +518,6 @@ pub fn draw_city(
         box_items.push(DrawnItem {
             id: box_item.id.clone(),
             kind: Some(box_item.kind),
-            lines: box_item.lines,
             top,
             faces,
             sort_depth: base.depth,
@@ -610,7 +593,15 @@ pub fn draw_city(
     for item in &box_items {
         draw_faces(&mut scene, &item.faces, true, night);
         if facade_ids.contains(item.id.as_str()) {
-            draw_facade_stripes(&mut scene, &item.faces, &item.id, item.lines);
+            draw_facade_windows(
+                &mut scene,
+                &item.faces,
+                &item.id,
+                camera,
+                viewport,
+                scale,
+                origin,
+            );
         }
         if hovered_id == Some(item.id.as_str()) {
             scene.circle(item.top, HOVER_RADIUS, HOVER_STROKE);

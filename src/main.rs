@@ -111,6 +111,7 @@ fn resolve_target(path_arg: Option<String>, recent: &[String]) -> PathBuf {
 
 mod app;
 mod colors;
+mod facade;
 mod history;
 mod i18n;
 mod kind;

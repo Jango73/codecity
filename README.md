@@ -93,7 +93,7 @@ The bottom-right buttons switch layout, toggle night mode and toggle perspective
   - config — steel blue
   - plain text — warm paper
   - binaries — dark slate
-- Code and shell earn lit windows when zoomed in.
+- Code and shell earn fixed-size 2:3 portrait windows when zoomed in.
 - Night mode darkens the whole scene to one third of its brightness while windows keep full glow.
 
 ## File preview
