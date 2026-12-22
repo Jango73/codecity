@@ -60,8 +60,9 @@ The visualizer ignores `package.json` and `package-lock.json` by default.
 - Wheel zooms toward the cursor; `+` / `=` and `-` zoom toward the center.
 - Hover highlights a cuboid and shows its path, line count and kind.
 - Clicking a cuboid opens the file preview drawer; its top-right `close ×` closes it.
+- `Settings -> Language` switches the UI language (`en`, `fr`, `es`, `it`, `de`, `ru`, `zh`, `ja`, `ko`); the choice is persisted.
 
-Folder names fade in with zoom; file names appear deeper in. A ground plane under the districts frames the whole city, and the `3D` button switches between orthographic and perspective projection. Only changed views repaint: camera moves, hover changes, layout/night/3D switches, window resizes and drawer changes recompute the scene; idle frames replay cached shapes.
+Folder names fade in with zoom; file names appear deeper in. A ground plane under the districts frames the whole city, and the `perspective` button switches between orthographic and perspective projection. Only changed views repaint: camera moves, hover changes, layout/night/perspective switches, window resizes and drawer changes recompute the scene; idle frames replay cached shapes.
 
 ## Layout dispositions
 
@@ -69,7 +70,7 @@ Folder names fade in with zoom; file names appear deeper in. A ground plane unde
 - `compact` — queues children biggest-first in centered shelf rows with no column stretching.
 - `treemap` — tiles every directory by line count; both area and raw height encode size.
 
-The bottom-right buttons switch layout, toggle night mode and toggle 3D perspective.
+The bottom-right buttons switch layout, toggle night mode and toggle perspective.
 
 ## Visual encoding
 

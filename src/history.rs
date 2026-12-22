@@ -1,10 +1,20 @@
-// Persistent list of the ten most recently opened repositories, stored as
-// plain JSON in the per-user config directory.
+// Persistent settings (recent repos + chosen language) stored as JSON in the
+// per-user config directory.
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
+
 const MAX_RECENT: usize = 10;
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Settings {
+    #[serde(default)]
+    recent: Vec<String>,
+    #[serde(default)]
+    lang: Option<String>,
+}
 
 fn config_dir() -> PathBuf {
     if cfg!(windows) {
@@ -26,33 +36,60 @@ fn config_dir() -> PathBuf {
     PathBuf::from("codecity-config")
 }
 
-fn file_path() -> PathBuf {
+fn settings_path() -> PathBuf {
+    config_dir().join("settings.json")
+}
+
+fn legacy_recent_path() -> PathBuf {
     config_dir().join("recent.json")
 }
 
-pub fn load() -> Vec<String> {
-    let Ok(text) = fs::read_to_string(file_path()) else {
-        return Vec::new();
-    };
-    let Ok(paths) = serde_json::from_str::<Vec<String>>(&text) else {
-        return Vec::new();
-    };
-    paths.into_iter().take(MAX_RECENT).collect()
+fn load_settings() -> Settings {
+    let path = settings_path();
+    if let Ok(text) = fs::read_to_string(&path) {
+        if let Ok(settings) = serde_json::from_str::<Settings>(&text) {
+            return settings;
+        }
+    }
+    if let Ok(text) = fs::read_to_string(legacy_recent_path()) {
+        if let Ok(recent) = serde_json::from_str::<Vec<String>>(&text) {
+            return Settings { recent, lang: None };
+        }
+    }
+    Settings::default()
+}
+
+fn save_settings(settings: &Settings) {
+    let target = settings_path();
+    if let Some(parent) = target.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if let Ok(text) = serde_json::to_string_pretty(settings) {
+        let _ = fs::write(target, text);
+    }
+}
+
+pub fn load_recent() -> Vec<String> {
+    load_settings().recent.into_iter().take(MAX_RECENT).collect()
 }
 
 pub fn remember(path: &Path) -> Vec<String> {
     let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let value = canonical.to_string_lossy().into_owned();
-    let mut paths: Vec<String> = load().into_iter().filter(|entry| entry != &value).collect();
-    paths.insert(0, value);
-    paths.truncate(MAX_RECENT);
+    let mut settings = load_settings();
+    settings.recent.retain(|entry| entry != &value);
+    settings.recent.insert(0, value);
+    settings.recent.truncate(MAX_RECENT);
+    save_settings(&settings);
+    settings.recent
+}
 
-    let target = file_path();
-    if let Some(parent) = target.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    if let Ok(text) = serde_json::to_string_pretty(&paths) {
-        let _ = fs::write(target, text);
-    }
-    paths
+pub fn load_lang() -> Option<String> {
+    load_settings().lang
+}
+
+pub fn save_lang(lang: &str) {
+    let mut settings = load_settings();
+    settings.lang = Some(lang.to_string());
+    save_settings(&settings);
 }

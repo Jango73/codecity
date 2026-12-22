@@ -10,6 +10,38 @@ use crate::model::LayoutKind;
 
 const USAGE: &str = "usage: codecity [--path <directory>] [--layout grid|spiral|manhattan|compact|treemap]\n\nWith no --path, the most recently opened existing repository is used, or the current directory.";
 
+fn setup_fonts(ctx: &egui::Context) {
+    let candidates = [
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.otf",
+        "C:\\Windows\\Fonts\\msyh.ttc",
+        "C:\\Windows\\Fonts\\msyh.ttf",
+        "C:\\Windows\\Fonts\\msjh.ttc",
+        "C:\\Windows\\Fonts\\simhei.ttf",
+        "C:\\Windows\\Fonts\\simsun.ttc",
+        "/System/Library/Fonts/PingFang.ttc",
+        "/System/Library/Fonts/STHeiti Light.ttc",
+        "/Library/Fonts/Arial Unicode.ttf",
+    ];
+    let Some(bytes) = candidates.iter().find_map(|path| std::fs::read(path).ok()) else {
+        return;
+    };
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert(
+        "cjk".to_owned(),
+        std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+    );
+    if let Some(family) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
+        family.push("cjk".to_owned());
+    }
+    if let Some(family) = fonts.families.get_mut(&egui::FontFamily::Monospace) {
+        family.push("cjk".to_owned());
+    }
+    ctx.set_fonts(fonts);
+}
+
 fn main() -> eframe::Result<()> {
     let mut path_arg: Option<String> = None;
     let mut kind = LayoutKind::Compact;
@@ -46,7 +78,7 @@ fn main() -> eframe::Result<()> {
         }
     }
 
-    let recent = history::load();
+    let recent = history::load_recent();
     let target = resolve_target(path_arg, &recent);
     let samples = scan::collect_samples(&target);
     let app = CityApp::new(samples, target, kind);
@@ -57,7 +89,14 @@ fn main() -> eframe::Result<()> {
             .with_inner_size([1280.0, 800.0]),
         ..Default::default()
     };
-    eframe::run_native("CodeCity", options, Box::new(|_context| Ok(Box::new(app))))
+    eframe::run_native(
+        "CodeCity",
+        options,
+        Box::new(|cc| {
+            setup_fonts(&cc.egui_ctx);
+            Ok(Box::new(app))
+        }),
+    )
 }
 
 fn resolve_target(path_arg: Option<String>, recent: &[String]) -> PathBuf {
@@ -73,6 +112,7 @@ fn resolve_target(path_arg: Option<String>, recent: &[String]) -> PathBuf {
 mod app;
 mod colors;
 mod history;
+mod i18n;
 mod kind;
 mod labels;
 mod layout;

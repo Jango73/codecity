@@ -9,6 +9,7 @@ use eframe::egui::{
 use native_dialog::DialogBuilder;
 
 use crate::history;
+use crate::i18n;
 use crate::layout::layout_code_city;
 use crate::model::{Camera, CityModel, FileKind, FileSample, LayoutKind, ScreenPoint, Viewport};
 use crate::projection::{
@@ -18,7 +19,6 @@ use crate::render::{HoverTarget, draw_city};
 use crate::scan;
 
 const IGNORE: [&str; 2] = ["package.json", "package-lock.json"];
-const RECENT_LABEL: &str = "Recent";
 const PREVIEW_WIDTH_FRACTION: f32 = 0.35;
 const BUTTON_FONT_SIZE: f32 = 12.0;
 const BUTTON_PADDING: Vec2 = Vec2::new(10.0, 4.0);
@@ -77,6 +77,7 @@ pub struct CityApp {
     dragging_button: Option<PointerButton>,
     down_pos: Option<Vec2>,
     preview: Option<PreviewFile>,
+    lang: &'static str,
 }
 
 impl CityApp {
@@ -88,6 +89,10 @@ impl CityApp {
             perspective_distance: model.perspective_distance(),
             ..Default::default()
         };
+        let lang = history::load_lang()
+            .as_deref()
+            .map(i18n::normalize)
+            .unwrap_or_else(i18n::detect);
         Self {
             samples,
             model,
@@ -107,12 +112,17 @@ impl CityApp {
             dragging_button: None,
             down_pos: None,
             preview: None,
+            lang,
         }
     }
 
     fn open_path(&mut self, path: PathBuf) {
         if !path.is_dir() {
-            self.status = Some(format!("not a directory: {}", path.to_string_lossy()));
+            self.status = Some(format!(
+                "{}: {}",
+                i18n::t(self.lang, "not_directory"),
+                path.to_string_lossy()
+            ));
             return;
         }
         let samples = scan::collect_samples(&path);
@@ -129,9 +139,11 @@ impl CityApp {
         self.hover_pos = None;
         self.dragging_button = None;
         self.status = Some(format!(
-            "opened {} — {} files",
+            "{} {} — {} {}",
+            i18n::t(self.lang, "opened"),
             path.to_string_lossy(),
-            self.model.boxes.len()
+            self.model.boxes.len(),
+            i18n::t(self.lang, "files")
         ));
         self.dirty = true;
     }
@@ -148,14 +160,14 @@ impl CityApp {
     fn top_bar(&mut self, ui: &mut Ui) {
         egui::Panel::top("top").show(ui, |ui| {
             ui.horizontal(|ui| {
-                if ui.button("Open").clicked() {
+                if ui.button(i18n::t(self.lang, "open")).clicked() {
                     if let Ok(Some(folder)) = DialogBuilder::file().open_single_dir().show() {
                         self.open_path(folder);
                     }
                 }
-                ui.menu_button(RECENT_LABEL, |ui| {
+                ui.menu_button(i18n::t(self.lang, "recent"), |ui| {
                     if self.recent.is_empty() {
-                        ui.label("(none)");
+                        ui.label(i18n::t(self.lang, "none"));
                         return;
                     }
                     let mut picked: Option<String> = None;
@@ -168,7 +180,20 @@ impl CityApp {
                         self.open_path(PathBuf::from(path));
                     }
                 });
-                ui.label(format!("{} files", self.model.boxes.len()));
+                ui.menu_button(i18n::t(self.lang, "settings"), |ui| {
+                    ui.menu_button(i18n::t(self.lang, "language"), |ui| {
+                        for (code, label) in i18n::LANGUAGES {
+                            let selected = *code == self.lang;
+                            if ui.selectable_label(selected, *label).clicked() {
+                                self.lang = code;
+                                history::save_lang(code);
+                                self.dirty = true;
+                                ui.close();
+                            }
+                        }
+                    });
+                });
+                ui.label(format!("{} {}", self.model.boxes.len(), i18n::t(self.lang, "files")));
                 if let Some(path) = &self.current_path {
                     ui.label(path.to_string_lossy());
                 }
@@ -184,7 +209,7 @@ impl CityApp {
             ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
                 let night = self.night;
                 let night_button = Button::new(
-                    RichText::new("night")
+                    RichText::new(i18n::t(self.lang, "night"))
                         .size(BUTTON_FONT_SIZE)
                         .color(if night { ACTIVE_TEXT } else { IDLE_TEXT }),
                 )
@@ -196,7 +221,7 @@ impl CityApp {
                 }
                 let perspective = self.perspective;
                 let perspective_button = Button::new(
-                    RichText::new("3D")
+                    RichText::new(i18n::t(self.lang, "perspective"))
                         .size(BUTTON_FONT_SIZE)
                         .color(if perspective { ACTIVE_TEXT } else { IDLE_TEXT }),
                 )
@@ -210,7 +235,7 @@ impl CityApp {
                 for option in LayoutKind::ALL.into_iter().rev() {
                     let selected = option == self.kind;
                     let button = Button::new(
-                        RichText::new(option.name())
+                        RichText::new(i18n::t(self.lang, option.name()))
                             .size(BUTTON_FONT_SIZE)
                             .color(if selected { ACTIVE_TEXT } else { IDLE_TEXT }),
                     )
@@ -244,13 +269,23 @@ impl CityApp {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("close ×").clicked() {
+                        if ui.button(i18n::t(self.lang, "close")).clicked() {
                             close = true;
                         }
-                        ui.label(
-                            format!("{} — {} lines · {:?}", file.id, file.lines, file.kind)
-                                .to_lowercase(),
-                        );
+                        let kind = match file.kind {
+                            FileKind::Code => i18n::t(self.lang, "code"),
+                            FileKind::Shell => i18n::t(self.lang, "shell"),
+                            FileKind::Config => i18n::t(self.lang, "config"),
+                            FileKind::Text => i18n::t(self.lang, "text"),
+                            FileKind::Binary => i18n::t(self.lang, "binary"),
+                        };
+                        ui.label(format!(
+                            "{} — {} {} · {}",
+                            file.id,
+                            file.lines,
+                            i18n::t(self.lang, "lines"),
+                            kind
+                        ));
                     });
                 });
                 ui.separator();
@@ -258,7 +293,7 @@ impl CityApp {
                     .auto_shrink([false; 2])
                     .show(ui, |ui| {
                         ui.monospace(if file.preview.is_empty() {
-                            "(empty file or binary — no preview)".to_string()
+                            i18n::t(self.lang, "no_preview")
                         } else {
                             file.preview.clone()
                         });
@@ -490,15 +525,16 @@ impl eframe::App for CityApp {
             }
             self.apply_input(&ctx, rect);
             if self.dirty {
-                self.shapes = draw_city(
-                    ui,
-                    rect,
-                    &self.model,
-                    &self.camera,
-                    self.night,
-                    self.hovered_id.as_deref(),
-                    &mut self.hover_targets,
-                );
+            self.shapes = draw_city(
+                ui,
+                rect,
+                &self.model,
+                &self.camera,
+                self.night,
+                self.hovered_id.as_deref(),
+                &mut self.hover_targets,
+                self.lang,
+            );
                 self.dirty = false;
             }
             for shape in &self.shapes {
@@ -517,6 +553,7 @@ mod tests {
     fn preview_panel_renders_source_text() {
         let ctx = egui::Context::default();
         let mut app = CityApp::new(Vec::new(), PathBuf::from("."), LayoutKind::Compact);
+        app.lang = "en";
         app.preview = Some(PreviewFile {
             id: "src/main.rs".to_string(),
             kind: FileKind::Code,

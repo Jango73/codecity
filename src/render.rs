@@ -5,6 +5,7 @@
 use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, Shape, Stroke, Ui, Vec2, pos2};
 
 use crate::colors::shade_hex_color_from_rgb;
+use crate::i18n;
 use crate::labels::visible_labels;
 use crate::layout::PLATE_HEIGHT;
 use crate::model::{Camera, CityModel, FileKind, Rgb, ScreenPoint, Viewport};
@@ -416,6 +417,7 @@ pub fn draw_city(
     night: bool,
     hovered_id: Option<&str>,
     targets: &mut Vec<HoverTarget>,
+    lang: &str,
 ) -> Vec<Shape> {
     let viewport = Viewport::new(rect.width(), rect.height());
     let framing_camera = Camera {
@@ -641,13 +643,19 @@ pub fn draw_city(
     if let Some(hovered) = hovered_id {
         if let Some(target) = targets.iter().find(|target| target.id == hovered) {
             let suffix = match target.kind {
-                FileKind::Code => "",
-                FileKind::Shell => " · shell",
-                FileKind::Config => " · config",
-                FileKind::Text => " · text",
-                FileKind::Binary => " · binary",
+                FileKind::Code => String::new(),
+                FileKind::Shell => format!(" · {}", i18n::t(lang, "shell")),
+                FileKind::Config => format!(" · {}", i18n::t(lang, "config")),
+                FileKind::Text => format!(" · {}", i18n::t(lang, "text")),
+                FileKind::Binary => format!(" · {}", i18n::t(lang, "binary")),
             };
-            let text = format!("{} — {} lines{}", target.id, target.lines, suffix);
+            let text = format!(
+                "{} — {} {}{}",
+                target.id,
+                target.lines,
+                i18n::t(lang, "lines"),
+                suffix
+            );
             let width =
                 scene.text_width(&text, FontId::monospace(TOOLTIP_FONT)) + TOOLTIP_PADDING * 2.0;
             let hover = ui
