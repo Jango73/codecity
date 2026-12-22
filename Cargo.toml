@@ -3,6 +3,11 @@ name = "codecity"
 version = "0.2.0"
 edition = "2024"
 description = "Standalone isometric code-city visualization, native desktop app"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/Jango73/codecity"
+keywords = ["code", "visualization", "city", "egui", "isometric"]
+categories = ["visualization", "development-tools"]
 
 [dependencies]
 eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts", "x11", "wayland", "clipboard", "links"] }
