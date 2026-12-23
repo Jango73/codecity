@@ -2,11 +2,11 @@
 
 ![CodeCity](media/codecity.jpg)
 
-CodeCity is a native desktop app that renders any codebase as an isometric city: every folder nests as a city block, every file stands as one square cuboid, and height carries the line count. It is written in Rust with egui/eframe: no server, no browser bundle, no Node toolchain.
+CodeCity is a native desktop app that renders any codebase as an isometric city: every folder nests as a city block, every file stands as one square cuboid, and size shows the line count. It is written in Rust with egui/eframe.
 
 ## Build and run
 
-With a stable Rust toolchain installed:
+With a Rust toolchain installed:
 
 ```sh
 cargo run --release -- [--path <directory>] [--layout grid|spiral|manhattan|compact|treemap]
